@@ -3,6 +3,7 @@ import { createAdminSupabase } from "@/lib/supabase/admin";
 import { hashActionToken } from "@/lib/verification";
 import { sendWelcomeEmail } from "@/lib/email";
 import { BRAND } from "@/lib/brand";
+import { updateAttioMemberStatus } from "@/lib/attio";
 
 export async function GET(request: Request) {
   const { searchParams } = new URL(request.url);
@@ -65,19 +66,26 @@ export async function GET(request: Request) {
         email: app.email,
         options: { redirectTo: `${BRAND.siteUrl}/auth/callback?next=/edition` },
       });
-      magicLink = linkData?.properties?.action_link;
+      if (linkData?.properties?.hashed_token) {
+        magicLink = `${BRAND.siteUrl}/auth/callback?token_hash=${encodeURIComponent(
+          linkData.properties.hashed_token
+        )}&type=magiclink&next=/edition`;
+      }
     } catch {
-      // Fallback
+      // Fallback to /sign-in
     }
 
-    await sendWelcomeEmail({
-      to: app.email,
-      fullName: app.full_name,
-      magicLink,
-    });
+    await Promise.all([
+      sendWelcomeEmail({
+        to: app.email,
+        fullName: app.full_name,
+        magicLink,
+      }),
+      updateAttioMemberStatus(app.email, "Approved"),
+    ]);
 
     return new NextResponse(
-      `Approved ${app.full_name} (${app.email}). Welcome email and LinkedIn invite sent.`,
+      `Approved ${app.full_name} (${app.email}). Welcome email sent via Resend and Attio status updated to Approved.`,
       { status: 200 }
     );
   } else {
@@ -90,8 +98,10 @@ export async function GET(request: Request) {
       })
       .eq("id", id);
 
+    await updateAttioMemberStatus(app.email, "Rejected");
+
     return new NextResponse(
-      `Rejected application for ${app.full_name} (${app.email}).`,
+      `Rejected application for ${app.full_name} (${app.email}) and updated Attio status to Rejected.`,
       { status: 200 }
     );
   }

@@ -8,7 +8,7 @@ function getResend() {
 }
 
 const FROM_EMAIL =
-  process.env.RESEND_FROM_EMAIL || `PROPERTEA <noreply@propertea.today>`;
+  process.env.RESEND_FROM_EMAIL || `PROPERTEA <login@propertea.today>`;
 
 function wrapEditorialHtml(params: {
   kicker: string;

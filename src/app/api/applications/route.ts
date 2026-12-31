@@ -10,8 +10,8 @@ import {
 import {
   sendAdminApplicationAlert,
   sendPendingReceiptEmail,
-  sendWelcomeEmail,
 } from "@/lib/email";
+import { syncApplicantToAttio } from "@/lib/attio";
 
 const applicationSchema = z.object({
   fullName: z.string().min(2).max(120),
@@ -38,7 +38,7 @@ export async function POST(request: Request) {
       return NextResponse.json(
         {
           error:
-            "Please provide a valid personal LinkedIn profile URL (for example, https://www.linkedin.com/in/your-name).",
+            "A valid personal LinkedIn profile URL is required for access (for example, https://www.linkedin.com/in/your-name).",
         },
         { status: 400 }
       );
@@ -60,6 +60,7 @@ export async function POST(request: Request) {
       );
     }
 
+    // All applications enter pending_review so they can be reviewed & approved in Attio / Admin
     const { data: appRow, error: insertError } = await admin
       .from("member_applications")
       .insert({
@@ -72,7 +73,7 @@ export async function POST(request: Request) {
         role_title: data.roleTitle,
         verification_score: verification.score,
         verification_rationale: verification.rationale,
-        status: verification.decision,
+        status: "pending_review",
         action_token_hash: hash,
       })
       .select("id")
@@ -85,64 +86,44 @@ export async function POST(request: Request) {
       );
     }
 
-    if (verification.decision === "auto_approved") {
-      await admin.from("members").upsert(
-        {
-          full_name: data.fullName,
-          email,
-          linkedin_url: data.linkedinUrl,
-          country: data.country,
-          continent,
-          company: data.company,
-          role_title: data.roleTitle,
-          status: "approved",
-          access_role: "member",
-          verification_score: verification.score,
-          verification_notes: verification.rationale,
-        },
-        { onConflict: "email" }
-      );
+    const approveUrl = `${BRAND.siteUrl}/api/admin/applications/action?id=${appRow.id}&action=approve&token=${raw}`;
+    const rejectUrl = `${BRAND.siteUrl}/api/admin/applications/action?id=${appRow.id}&action=reject&token=${raw}`;
 
-      let magicLink: string | undefined;
-      try {
-        const { data: linkData } = await admin.auth.admin.generateLink({
-          type: "magiclink",
-          email,
-          options: {
-            redirectTo: `${BRAND.siteUrl}/auth/callback?next=/edition`,
-          },
-        });
-        magicLink = linkData?.properties?.action_link;
-      } catch {
-        // Fallback to /sign-in link in welcome email
-      }
-
-      await sendWelcomeEmail({ to: email, fullName: data.fullName, magicLink });
-    } else {
-      await sendPendingReceiptEmail({ to: email, fullName: data.fullName });
-    }
-
-    await sendAdminApplicationAlert({
-      applicationId: appRow.id,
-      fullName: data.fullName,
-      email,
-      linkedinUrl: data.linkedinUrl,
-      country: data.country,
-      continent,
-      company: data.company,
-      roleTitle: data.roleTitle,
-      score: verification.score,
-      rationale: verification.rationale,
-      status: verification.decision,
-      rawToken: raw,
-    });
+    await Promise.all([
+      syncApplicantToAttio({
+        fullName: data.fullName,
+        email,
+        linkedinUrl: data.linkedinUrl,
+        company: data.company,
+        roleTitle: data.roleTitle,
+        country: data.country,
+        continent,
+        score: verification.score,
+        rationale: verification.rationale,
+        approveUrl,
+        rejectUrl,
+      }),
+      sendPendingReceiptEmail({ to: email, fullName: data.fullName }),
+      sendAdminApplicationAlert({
+        applicationId: appRow.id,
+        fullName: data.fullName,
+        email,
+        linkedinUrl: data.linkedinUrl,
+        country: data.country,
+        continent,
+        company: data.company,
+        roleTitle: data.roleTitle,
+        score: verification.score,
+        rationale: verification.rationale,
+        status: "pending_review",
+        rawToken: raw,
+      }),
+    ]);
 
     return NextResponse.json({
-      status: verification.decision,
+      status: "pending_review",
       message:
-        verification.decision === "auto_approved"
-          ? "Your sector credentials have been verified. Check your inbox for your direct sign-in link and private LinkedIn community invitation."
-          : "Your invitation request has been received and routed to our editorial team for verification. We will email you as soon as access is approved.",
+        "Your invitation request has been received. Our editorial team reviews every LinkedIn profile and property sector application and will email your sign-in link as soon as access is approved.",
     });
   } catch {
     return NextResponse.json(

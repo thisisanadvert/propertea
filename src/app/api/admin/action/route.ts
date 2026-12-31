@@ -4,6 +4,7 @@ import { createAdminSupabase } from "@/lib/supabase/admin";
 import { sendJobApprovedEmail, sendWelcomeEmail } from "@/lib/email";
 import { runRssIngestion, runStoryClustering } from "@/lib/rss";
 import { BRAND } from "@/lib/brand";
+import { updateAttioMemberStatus } from "@/lib/attio";
 
 export async function POST(request: Request) {
   const member = await getCurrentMember();
@@ -67,33 +68,53 @@ export async function POST(request: Request) {
             email: app.email,
             options: { redirectTo: `${BRAND.siteUrl}/auth/callback?next=/edition` },
           });
-          magicLink = linkData?.properties?.action_link;
+          if (linkData?.properties?.hashed_token) {
+            magicLink = `${BRAND.siteUrl}/auth/callback?token_hash=${encodeURIComponent(
+              linkData.properties.hashed_token
+            )}&type=magiclink&next=/edition`;
+          }
         } catch {
           // fallback
         }
-        await sendWelcomeEmail({
-          to: app.email,
-          fullName: app.full_name,
-          magicLink,
-        });
+        await Promise.all([
+          sendWelcomeEmail({
+            to: app.email,
+            fullName: app.full_name,
+            magicLink,
+          }),
+          updateAttioMemberStatus(app.email, "Approved"),
+        ]);
       }
       return NextResponse.json({ ok: true });
     }
 
     if (type === "reject_application" && id) {
-      await admin
+      const { data: app } = await admin
         .from("member_applications")
         .update({
           status: "rejected",
           reviewed_by: member.id,
           reviewed_at: new Date().toISOString(),
         })
-        .eq("id", id);
+        .eq("id", id)
+        .select("email")
+        .single();
+      if (app?.email) {
+        await updateAttioMemberStatus(app.email, "Rejected");
+      }
       return NextResponse.json({ ok: true });
     }
 
     if (type === "revoke_member" && id) {
-      await admin.from("members").update({ status: "revoked" }).eq("id", id);
+      const { data: m } = await admin
+        .from("members")
+        .update({ status: "revoked" })
+        .eq("id", id)
+        .select("email")
+        .single();
+      if (m?.email) {
+        await updateAttioMemberStatus(m.email, "Revoked");
+      }
       return NextResponse.json({ ok: true });
     }
 
