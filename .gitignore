@@ -1,0 +1,11 @@
+node_modules
+.next
+.netlify
+.env
+.env.local
+.env.*.local
+out
+build
+.DS_Store
+*.tsbuildinfo
+next-env.d.ts

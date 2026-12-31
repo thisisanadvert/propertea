@@ -1,0 +1,45 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1000" width="1024" height="1024">
+  <!-- Full-bleed 1:1 deep charcoal ink square -->
+  <rect x="0" y="0" width="1000" height="1000" fill="#1A1A1A"/>
+
+  <!-- Bold negative-space teacup bowl + seamlessly fused geometric handle (optically centered: 75px left/right margins) -->
+  <path fill="#FFF1E5" d="
+    M 75 450
+    H 705
+    V 492
+    H 765
+    C 868 492, 925 550, 925 645
+    C 925 740, 868 798, 765 798
+    H 644
+    C 586 874, 494 920, 390 920
+    C 210 920, 75 782, 75 575
+    Z
+  "/>
+
+  <!-- Clean geometric negative-space counter inside the handle -->
+  <path fill="#1A1A1A" d="
+    M 702 570
+    H 760
+    C 812 570, 845 599, 845 645
+    C 845 691, 812 720, 760 720
+    H 684
+    C 697 675, 705 624, 705 575
+    V 570
+    Z
+  "/>
+
+  <!-- Iconic negative-space teabag string & geometric tag centered in bowl (x=390) -->
+  <rect x="370" y="450" width="40" height="135" fill="#1A1A1A"/>
+  <polygon points="325,585 455,585 478,626 478,772 302,772 302,626" fill="#1A1A1A"/>
+
+  <!-- Bold sculptural rising steam ribbon breaking cleanly through top edge -->
+  <path fill="#FFF1E5" d="
+    M 326 410
+    C 320 342, 236 300, 236 204
+    C 236 94, 362 58, 428 0
+    H 566
+    C 492 88, 370 118, 370 204
+    C 370 280, 468 320, 462 410
+    Z
+  "/>
+</svg>

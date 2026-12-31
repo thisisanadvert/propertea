@@ -1,0 +1,47 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg-paper: #fff1e5;
+  --bg-paper-alt: #f2dfce;
+  --ink: #1a1a1a;
+  --muted: #595959;
+  --rule: #d6c5b3;
+  --claret: #990f3d;
+  --teal: #0d7680;
+}
+
+html,
+body {
+  background-color: var(--bg-paper);
+  color: var(--ink);
+  -webkit-font-smoothing: antialiased;
+}
+
+.ft-double-rule {
+  border-top: 2px solid #1a1a1a;
+  border-bottom: 1px solid #d6c5b3;
+  height: 5px;
+}
+
+.ft-card {
+  background: #ffffff;
+  border: 1px solid #d6c5b3;
+}
+
+.ft-input {
+  @apply w-full bg-white border border-rule px-3 py-2.5 text-sm text-ink placeholder:text-muted/70 focus:outline-none focus:border-ink transition-colors;
+}
+
+.ft-label {
+  @apply block text-xs font-bold uppercase tracking-wider text-ink mb-1.5;
+}
+
+.ft-btn-primary {
+  @apply inline-flex items-center justify-center bg-claret hover:bg-claret-dark text-white font-bold text-sm px-5 py-2.5 transition-colors disabled:opacity-50;
+}
+
+.ft-btn-secondary {
+  @apply inline-flex items-center justify-center border border-ink text-ink hover:bg-ink hover:text-paper font-bold text-sm px-5 py-2.5 transition-colors;
+}
