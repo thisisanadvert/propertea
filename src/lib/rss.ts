@@ -1,12 +1,23 @@
 import Parser from "rss-parser";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 
+const USER_AGENT =
+  "Mozilla/5.0 (compatible; PROPERTEA-Newsroom-Bot/1.0; +https://propertea.today)";
+
 const parser = new Parser({
   timeout: 12000,
   headers: {
-    "User-Agent": "PROPERTEA-Newsroom-Bot/1.0 (+https://propertea.today)",
+    "User-Agent": USER_AGENT,
   },
 });
+
+interface ParsedFeedItem {
+  url: string;
+  title: string;
+  excerpt: string;
+  author: string | null;
+  publishedAt: string;
+}
 
 function normalizeUrl(raw: string): string {
   try {
@@ -39,6 +50,209 @@ function slugify(input: string): string {
   );
 }
 
+function decodeHtmlEntities(input: string): string {
+  return input
+    .replace(/&amp;/g, "&")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&nbsp;/g, " ")
+    .replace(/&ndash;/g, "-")
+    .replace(/&mdash;/g, "-")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function titleFromUrl(url: string): string {
+  try {
+    const u = new URL(url);
+    const slugParam = u.searchParams.get("slug");
+    const lastSeg =
+      slugParam ||
+      u.pathname
+        .split("/")
+        .filter(Boolean)
+        .pop() ||
+      "Industry Update";
+    const words = lastSeg
+      .replace(/\.(html|php|htm)$/i, "")
+      .split(/[-_]+/)
+      .filter(Boolean);
+    return words
+      .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+      .join(" ")
+      .slice(0, 140);
+  } catch {
+    return "Industry Update";
+  }
+}
+
+async function fetchPageMeta(
+  url: string
+): Promise<{ title?: string; excerpt?: string }> {
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 7000);
+    const res = await fetch(url, {
+      headers: { "User-Agent": USER_AGENT },
+      signal: controller.signal,
+    });
+    clearTimeout(timer);
+    if (!res.ok) return {};
+    const html = (await res.text()).slice(0, 30000);
+    const titleMatch =
+      html.match(
+        /<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']/i
+      ) || html.match(/<title[^>]*>([^<]+)<\/title>/i);
+    const descMatch =
+      html.match(
+        /<meta[^>]+(?:property=["']og:description["']|name=["']description["'])[^>]+content=["']([^"']+)["']/i
+      );
+    return {
+      title: titleMatch ? decodeHtmlEntities(titleMatch[1]) : undefined,
+      excerpt: descMatch
+        ? decodeHtmlEntities(descMatch[1]).slice(0, 480)
+        : undefined,
+    };
+  } catch {
+    return {};
+  }
+}
+
+async function fetchSitemapItems(
+  sitemapUrl: string
+): Promise<ParsedFeedItem[]> {
+  const res = await fetch(sitemapUrl, {
+    headers: { "User-Agent": USER_AGENT },
+  });
+  if (!res.ok) throw new Error(`Status code ${res.status}`);
+  const xml = await res.text();
+
+  // Follow first child sitemap if this is a sitemap index
+  if (xml.includes("<sitemapindex")) {
+    const childMatch = xml.match(/<loc>([^<]+)<\/loc>/i);
+    if (childMatch) {
+      return fetchSitemapItems(childMatch[1].trim());
+    }
+    return [];
+  }
+
+  const entries: Array<{ loc: string; lastmod?: string }> = [];
+  const urlBlocks = xml.match(/<url>[\s\S]*?<\/url>/gi) || [];
+  for (const block of urlBlocks) {
+    const loc = (block.match(/<loc>([^<]+)<\/loc>/i) || [])[1]?.trim();
+    const lastmod = (block.match(/<lastmod>([^<]+)<\/lastmod>/i) || [])[1]?.trim();
+    if (!loc) continue;
+    if (
+      /\/(article|articles|news|news-opinion|blog|insights|weekly|post)\//i.test(
+        loc
+      )
+    ) {
+      entries.push({ loc, lastmod });
+    }
+  }
+
+  entries.sort((a, b) => {
+    const da = a.lastmod ? Date.parse(a.lastmod) : 0;
+    const db = b.lastmod ? Date.parse(b.lastmod) : 0;
+    return db - da;
+  });
+
+  const top = entries.slice(0, 6);
+  const items: ParsedFeedItem[] = [];
+  for (const entry of top) {
+    const meta = await fetchPageMeta(entry.loc);
+    items.push({
+      url: normalizeUrl(entry.loc),
+      title: meta.title || titleFromUrl(entry.loc),
+      excerpt: meta.excerpt || "",
+      author: null,
+      publishedAt: entry.lastmod
+        ? new Date(entry.lastmod).toISOString()
+        : new Date().toISOString(),
+    });
+  }
+  return items;
+}
+
+async function fetchHtmlBlogItems(pageUrl: string): Promise<ParsedFeedItem[]> {
+  const res = await fetch(pageUrl, {
+    headers: { "User-Agent": USER_AGENT },
+  });
+  if (!res.ok) throw new Error(`Status code ${res.status}`);
+  const html = await res.text();
+  const base = new URL(pageUrl);
+
+  const seen = new Set<string>();
+  const items: ParsedFeedItem[] = [];
+  const linkRe = /<a[^>]+href=["']([^"'#]+)["'][^>]*>([\s\S]*?)<\/a>/gi;
+  let match: RegExpExecArray | null;
+
+  while ((match = linkRe.exec(html)) && items.length < 8) {
+    const href = match[1].trim();
+    const text = decodeHtmlEntities(match[2].replace(/<[^>]+>/g, " "));
+    if (text.length < 20 || text.length > 180) continue;
+    if (!/(post\.php\?slug=|\/article\/|\/news-opinion\/|\/blog\/|\/weekly\/)/i.test(href)) {
+      continue;
+    }
+    let absolute: string;
+    try {
+      absolute = normalizeUrl(new URL(href, base).toString());
+    } catch {
+      continue;
+    }
+    if (seen.has(absolute)) continue;
+    seen.add(absolute);
+
+    items.push({
+      url: absolute,
+      title: text.slice(0, 140),
+      excerpt: "",
+      author: null,
+      publishedAt: new Date().toISOString(),
+    });
+  }
+  return items;
+}
+
+async function fetchFeedItems(feedUrl: string): Promise<ParsedFeedItem[]> {
+  if (/sitemap.*\.xml/i.test(feedUrl)) {
+    return fetchSitemapItems(feedUrl);
+  }
+
+  const res = await fetch(feedUrl, {
+    headers: { "User-Agent": USER_AGENT },
+  });
+  if (!res.ok) throw new Error(`Status code ${res.status}`);
+  const body = await res.text();
+
+  if (body.includes("<rss") || body.includes("<feed") || body.includes("<channel")) {
+    const sanitized = body.replace(
+      /&(?!(amp|lt|gt|quot|apos|#\d+|#x[0-9a-fA-F]+);)/g,
+      "&amp;"
+    );
+    const parsed = await parser.parseString(sanitized);
+    return (parsed.items || [])
+      .slice(0, 15)
+      .filter((item) => Boolean(item.link && item.title))
+      .map((item) => ({
+        url: normalizeUrl(item.link!),
+        title: item.title!.trim(),
+        excerpt: (item.contentSnippet || item.summary || "")
+          .replace(/\s+/g, " ")
+          .trim()
+          .slice(0, 500),
+        author: item.creator || item.author || null,
+        publishedAt: item.isoDate
+          ? new Date(item.isoDate).toISOString()
+          : new Date().toISOString(),
+      }));
+  }
+
+  return fetchHtmlBlogItems(feedUrl);
+}
+
 export async function runRssIngestion(): Promise<{
   feedsChecked: number;
   articlesInserted: number;
@@ -60,29 +274,17 @@ export async function runRssIngestion(): Promise<{
 
   for (const feed of feeds || []) {
     try {
-      const parsed = await parser.parseURL(feed.feed_url);
-      const items = (parsed.items || []).slice(0, 15);
+      const items = await fetchFeedItems(feed.feed_url);
 
       for (const item of items) {
-        if (!item.link || !item.title) continue;
-        const canonical = normalizeUrl(item.link);
-        const publishedAt = item.isoDate
-          ? new Date(item.isoDate).toISOString()
-          : new Date().toISOString();
-
-        const excerpt = (item.contentSnippet || item.summary || "")
-          .replace(/\s+/g, " ")
-          .trim()
-          .slice(0, 500);
-
         const { error } = await admin.from("raw_articles").upsert(
           {
             feed_id: feed.id,
-            canonical_url: canonical,
-            title: item.title.trim(),
-            excerpt,
-            author: item.creator || item.author || null,
-            published_at: publishedAt,
+            canonical_url: item.url,
+            title: item.title,
+            excerpt: item.excerpt,
+            author: item.author,
+            published_at: item.publishedAt,
             continent: feed.continent,
           },
           { onConflict: "canonical_url", ignoreDuplicates: true }
