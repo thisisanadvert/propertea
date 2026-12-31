@@ -119,7 +119,7 @@ export default async function StoryPage({
                       </span>
                     </div>
                     <div className="mt-1 text-sm font-bold text-ink">
-                      {src.original_title} &nearr;
+                      {src.original_title} &rarr;
                     </div>
                   </a>
                 ))}

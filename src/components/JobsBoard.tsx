@@ -158,7 +158,7 @@ export function JobsBoard({ jobs }: { jobs: JobItem[] }) {
                     }
                     className="ft-btn-secondary w-full md:w-auto"
                   >
-                    Apply Directly &nearr;
+                    Apply Directly
                   </a>
                 </div>
               </article>
