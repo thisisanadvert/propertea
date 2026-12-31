@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createAdminSupabase } from "@/lib/supabase/admin";
 import { BRAND } from "@/lib/brand";
+import { sendMagicLinkEmail } from "@/lib/email";
 
 const schema = z.object({
   email: z.string().email(),
@@ -24,18 +25,32 @@ export async function POST(request: Request) {
     if (admin) {
       const { data: member } = await admin
         .from("members")
-        .select("id, status")
+        .select("id, full_name, status")
         .ilike("email", email)
         .eq("status", "approved")
         .maybeSingle();
 
       if (member) {
-        await admin.auth.signInWithOtp({
-          email,
-          options: {
-            emailRedirectTo: `${BRAND.siteUrl}/auth/callback?next=/edition`,
-          },
-        });
+        const { data: linkData, error: linkErr } =
+          await admin.auth.admin.generateLink({
+            type: "magiclink",
+            email,
+            options: {
+              redirectTo: `${BRAND.siteUrl}/auth/callback?next=/edition`,
+            },
+          });
+
+        if (!linkErr && linkData?.properties?.hashed_token) {
+          const signInUrl = `${BRAND.siteUrl}/auth/callback?token_hash=${encodeURIComponent(
+            linkData.properties.hashed_token
+          )}&type=magiclink&next=/edition`;
+
+          await sendMagicLinkEmail({
+            to: email,
+            fullName: member.full_name,
+            signInUrl,
+          });
+        }
       }
     }
 
