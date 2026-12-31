@@ -53,13 +53,8 @@ export default function ContactPage() {
             Contact the Newsroom
           </h1>
           <p className="mt-2 text-sm text-muted">
-            Direct email:{" "}
-            <a
-              href={`mailto:${BRAND.contactEmail}`}
-              className="text-teal font-bold underline"
-            >
-              {BRAND.contactEmail}
-            </a>
+            Send editorial, membership, advertising, or partnership inquiries
+            using the form below.
           </p>
 
           {done ? (

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { getCurrentMember } from "@/lib/auth";
 import { Masthead } from "@/components/Masthead";
 import { Footer } from "@/components/Footer";
@@ -68,13 +69,10 @@ export default async function AboutPage() {
               </h2>
               <p className="mt-2 text-sm text-muted leading-relaxed">
                 To request a factual correction, source attribution update, or
-                feed removal, email{" "}
-                <a
-                  href={`mailto:${BRAND.contactEmail}`}
-                  className="text-teal font-bold underline"
-                >
-                  {BRAND.contactEmail}
-                </a>
+                feed removal, reach the editorial team via our{" "}
+                <Link href="/contact" className="text-teal font-bold underline">
+                  Contact page
+                </Link>
                 .
               </p>
             </div>

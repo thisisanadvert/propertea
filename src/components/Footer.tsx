@@ -23,13 +23,12 @@ export function Footer() {
             and community careers across six continents.
           </p>
           <p className="mt-3 text-xs">
-            Editorial desk:{" "}
-            <a
-              href={`mailto:${BRAND.contactEmail}`}
+            <Link
+              href="/contact"
               className="text-teal font-bold hover:underline"
             >
-              {BRAND.contactEmail}
-            </a>
+              Contact the Editorial Desk &rarr;
+            </Link>
           </p>
         </div>
 

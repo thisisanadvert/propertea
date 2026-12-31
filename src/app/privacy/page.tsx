@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Masthead } from "@/components/Masthead";
 import { Footer } from "@/components/Footer";
 import { BRAND } from "@/lib/brand";
@@ -35,13 +36,10 @@ export default function PrivacyPage() {
           </h2>
           <p>
             You may request access, correction, export, or deletion of your
-            personal data at any time by contacting{" "}
-            <a
-              href={`mailto:${BRAND.contactEmail}`}
-              className="text-teal font-bold underline"
-            >
-              {BRAND.contactEmail}
-            </a>
+            personal data at any time via our{" "}
+            <Link href="/contact" className="text-teal font-bold underline">
+              Contact page
+            </Link>
             .
           </p>
         </article>
